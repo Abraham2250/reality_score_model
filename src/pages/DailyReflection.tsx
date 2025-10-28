@@ -27,69 +27,71 @@ export default function DailyReflection() {
   const [reflection, setReflection] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  /**
-   * Handle reflection submission
-   * TODO: Connect to FastAPI /api/score endpoint
-   */
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    // Validation: Make sure they wrote something
-    if (!reflection.trim()) {
+const API_BASE_URL = "http://127.0.0.1:8000"; // base URL only
+
+const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+
+  if (!reflection.trim()) {
+    toast({
+      variant: "destructive",
+      title: "No reflection entered",
+      description: "Please share what you did today before submitting.",
+    });
+    return;
+  }
+
+  try {
+    setIsSubmitting(true);
+
+    const token = localStorage.getItem("auth_token");
+    if (!token) {
       toast({
         variant: "destructive",
-        title: "No reflection entered",
-        description: "Please share what you did today before submitting.",
+        title: "Not authenticated",
+        description: "Please log in again.",
       });
+      navigate("/login");
       return;
     }
 
-    try {
-      setIsSubmitting(true);
-      
-      // Get auth token for API call
-      const token = localStorage.getItem('auth_token');
+    // ✅ Correct endpoint
+    const response = await fetch(`${API_BASE_URL}/score`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ text: reflection }),
+    });
 
-      // PLACEHOLDER API CALL - REPLACE WITH YOUR FASTAPI BACKEND
-      // const response = await fetch('/api/score', {
-      //   method: 'POST',
-      //   headers: {
-      //     'Content-Type': 'application/json',
-      //     'Authorization': `Bearer ${token}`
-      //   },
-      //   body: JSON.stringify({ text: reflection })
-      // });
-      // const data = await response.json();
-
-      // MOCK API RESPONSE - REMOVE WHEN BACKEND IS READY
-      await new Promise(resolve => setTimeout(resolve, 2000)); // Simulate API processing
-      
-      const mockResponse = {
-        reality_score: Math.floor(Math.random() * 40) + 30, // Random score 30-70
-        real_percentage: Math.floor(Math.random() * 50) + 20, // 20-70%
-        digital_percentage: 0, // Will calculate
-        feedback_tip: "Great reflection! Try to add one more offline activity tomorrow."
-      };
-      mockResponse.digital_percentage = 100 - mockResponse.real_percentage;
-
-      // Store results in localStorage for the dashboard to read
-      localStorage.setItem('latest_score', JSON.stringify(mockResponse));
-      localStorage.setItem('latest_reflection', reflection);
-
-      // Navigate to results dashboard
-      navigate('/dashboard');
-
-    } catch (error) {
-      toast({
-        variant: "destructive",
-        title: "Analysis failed",
-        description: "Could not analyze your reflection. Please try again.",
-      });
-      console.error('Submission error:', error);
-    } finally {
-      setIsSubmitting(false);
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.detail || "Error analyzing reflection");
     }
-  };
+
+    const data = await response.json();
+
+    localStorage.setItem("latest_score", JSON.stringify(data));
+    localStorage.setItem("latest_reflection", reflection);
+
+    toast({
+      title: "Analysis complete ✅",
+      description: "Your RealityScore is ready!",
+    });
+
+    navigate("/dashboard");
+  } catch (error: any) {
+    console.error("Submission error:", error);
+    toast({
+      variant: "destructive",
+      title: "Analysis failed",
+      description: error.message || "Could not analyze your reflection. Please try again.",
+    });
+  } finally {
+    setIsSubmitting(false);
+  }
+};
 
   /**
    * Handle logout
